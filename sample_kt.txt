@@ -1,0 +1,94 @@
+KNOWLEDGE TRANSFER DOCUMENT
+Project: Order Management System (OMS)
+Prepared for: New Team Onboarding
+
+1. PROJECT OVERVIEW
+The Order Management System is a web-based platform that allows customers to place orders,
+track shipments, and manage returns. The system is used by internal sales staff and external
+customers through a shared web portal. It was built to replace a legacy spreadsheet-based
+ordering process and now handles roughly 5,000 orders per day.
+
+The system has three primary user roles: Customer, Sales Representative, and Warehouse Staff.
+Each role has a different dashboard and permission set. Customers can browse products, place
+orders, and view order history. Sales Representatives can create orders on behalf of customers,
+apply discounts within approved limits, and generate quotes. Warehouse Staff can view pending
+orders, update fulfillment status, and flag inventory issues.
+
+2. SYSTEM ARCHITECTURE
+The OMS follows a three-tier architecture:
+- Frontend: A React single-page application that communicates with the backend via REST APIs.
+- Backend: A Python Flask application exposing REST endpoints for orders, inventory, and users.
+- Database: PostgreSQL, hosted on a managed cloud instance, storing orders, products, users,
+  and audit logs.
+
+The backend is organized into modules: auth, orders, inventory, notifications, and reporting.
+Authentication uses JWT tokens with a 24-hour expiry. Refresh tokens are stored in an HTTP-only
+cookie. All API requests (except login and health check) require a valid JWT in the
+Authorization header.
+
+3. ORDER LIFECYCLE
+An order moves through the following states: DRAFT, SUBMITTED, CONFIRMED, PROCESSING,
+SHIPPED, DELIVERED, and CANCELLED. A DRAFT order is created when a customer adds items to
+cart but has not checked out. Once checkout is complete, the order becomes SUBMITTED. The
+system automatically checks inventory availability; if all items are in stock, the order moves
+to CONFIRMED. If any item is out of stock, the order is flagged for manual review by a Sales
+Representative.
+
+Once payment is verified, the order moves to PROCESSING, and a fulfillment task is created for
+Warehouse Staff. When the warehouse marks the order as packed and handed to the courier, the
+status changes to SHIPPED, and a tracking number is generated. The DELIVERED status is set
+either automatically via courier webhook or manually by support staff if the webhook fails.
+Orders can be CANCELLED at any stage before SHIPPED; cancellations after SHIPPED must go
+through the returns process instead.
+
+4. INVENTORY MANAGEMENT
+Inventory is tracked per warehouse location. Each product has a `reserved_quantity` and
+`available_quantity` field. When an order is CONFIRMED, the ordered quantity is moved from
+available to reserved. If an order is CANCELLED, the reservation is released back to available
+stock. If an order is SHIPPED, the reserved quantity is permanently deducted.
+
+Low-stock alerts are triggered when available_quantity falls below a configurable threshold
+(default: 10 units). These alerts are sent to the Inventory Manager via email and appear on the
+Warehouse dashboard. Inventory sync with the external supplier system happens every 4 hours via
+a scheduled cron job (`sync_inventory.py`).
+
+5. NOTIFICATIONS
+The notification module sends emails and SMS for key events: order confirmation, shipment
+dispatch, delivery confirmation, and cancellation. Templates are stored in the
+`notifications/templates` folder and rendered using Jinja2. SMS is sent via a third-party
+gateway; if the gateway fails, the system retries twice before logging the failure and falling
+back to email-only notification.
+
+6. COMMON ISSUES AND TROUBLESHOOTING
+- "Order stuck in SUBMITTED": Usually means the inventory check job failed. Check the
+  `inventory_check` logs and manually trigger a re-check from the admin panel.
+- "Payment confirmed but order not moving to PROCESSING": Check the payment webhook logs;
+  webhook signature mismatches are the most common cause. Verify the webhook secret matches
+  the payment gateway configuration.
+- "Duplicate order created": This can happen if a customer double-clicks checkout on a slow
+  connection. The frontend has a debounce guard, but if it fails, use the admin dashboard to
+  merge duplicate orders.
+- "Warehouse dashboard not updating in real time": The dashboard polls every 30 seconds; it
+  is not a live websocket connection. This is expected behavior, not a bug.
+
+7. DEPLOYMENT AND ENVIRONMENTS
+The system has three environments: Development, Staging, and Production. Deployments to
+Staging happen automatically on merge to the `develop` branch. Production deployments require
+manual approval and are triggered from the `main` branch. Environment variables (database
+URL, JWT secret, payment gateway keys) are managed through the hosting platform's secret
+manager and are never committed to source control.
+
+8. KEY CONTACTS AND OWNERSHIP
+- Backend/API: Backend Team
+- Frontend: Frontend Team
+- Database and Infrastructure: DevOps Team
+- Payment Integration: Payments Team
+- This document should be updated whenever a new module is added or an existing workflow
+  changes significantly.
+
+9. GLOSSARY
+- OMS: Order Management System
+- JWT: JSON Web Token, used for authentication
+- SKU: Stock Keeping Unit, a unique identifier for each product
+- Webhook: An automated HTTP callback triggered by an external service (e.g. payment gateway,
+  courier) to notify our system of an event

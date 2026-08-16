@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>KT RAG Assistant</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; }
+    h1 { font-size: 22px; }
+    #chatbox { border: 1px solid #ccc; border-radius: 8px; padding: 16px; min-height: 200px; margin-bottom: 12px; white-space: pre-wrap; background: #fafafa; }
+    input[type=text] { width: 78%; padding: 10px; }
+    button { padding: 10px 16px; }
+  </style>
+</head>
+<body>
+  <h1>KT Document Q&amp;A (RAG)</h1>
+  <p>Ask a question about the Order Management System KT document.</p>
+  <div id="chatbox">Ask something like: "What happens when an order is cancelled?"</div>
+  <input type="text" id="question" placeholder="Type your question...">
+  <button onclick="ask()">Ask</button>
+
+  <script>
+    async function ask() {
+      const q = document.getElementById('question').value;
+      if (!q) return;
+      const chatbox = document.getElementById('chatbox');
+      chatbox.textContent = "Thinking...";
+      const res = await fetch('/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q })
+      });
+      const data = await res.json();
+      chatbox.textContent = data.answer || data.error;
+    }
+  </script>
+</body>
+</html>
